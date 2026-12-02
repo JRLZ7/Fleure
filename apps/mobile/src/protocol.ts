@@ -81,7 +81,7 @@ export const AUTOMATED_TARGET_OFFSET = 10;
 // Systolic limits outside which the app stops therapy and warns the patient.
 // Bench defaults, not clinically validated thresholds.
 export const SYSTOLIC_HIGH_MMHG = 180;
-export const SYSTOLIC_LOW_MMHG = 90;
+export const SYSTOLIC_LOW_MMHG = 60;
 
 export type BloodPressureStatus = "high" | "low" | "normal";
 
