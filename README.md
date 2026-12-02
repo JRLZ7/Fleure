@@ -184,3 +184,11 @@ npm exec -w @fleure/mobile -- expo export --platform web
 ```
 
 See [docs/TESTING.md](docs/TESTING.md) for exact coverage and outstanding acceptance tests. The source update is not a deployed cloud service or a completed multi-cycle RIPC protocol. BLE pairing/provisioning, device identity, independent pressure protection, hardware validation and clinical validation remain outside the implemented prototype. Any nearby compatible BLE client can issue prototype commands; server roles do not authenticate BLE commands.
+
+## Clinician records
+
+Run `npm run dev:clinician` and open the printed Vite URL. The interface defaults
+to the hosted API used by the phone app. Sign in with an assigned clinician
+account, select a patient/connection, and review actual uploaded run/event data.
+See [docs/CLINICIAN.md](docs/CLINICIAN.md) for local API configuration, supported
+data points, CSV export and tests. No synthetic demo data is included.
