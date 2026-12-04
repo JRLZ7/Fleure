@@ -25,12 +25,10 @@ export function SignInScreen({ email, password, busy, ready, error, status, onEm
         <View style={st.hero}>
           <View style={st.mark}><Text style={st.markLetter}>f</Text></View>
           <Text style={st.brand}>fleure</Text>
-          <Text style={st.tagline}>Remote ischemic conditioning,{"\n"}guided from your phone.</Text>
         </View>
 
         <View style={st.form}>
           <Text accessibilityRole="header" style={st.heading}>Sign in</Text>
-          <Text style={st.sub}>Use the patient account from your care team.</Text>
           {!!error && <Banner tone="danger" icon="alert-circle" text={error} />}
 
           <Text style={st.label}>Email</Text>
@@ -83,7 +81,7 @@ export function SignInScreen({ email, password, busy, ready, error, status, onEm
           {!ready && <Text style={st.status}>Loading saved sessions…</Text>}
         </View>
 
-        <Text style={st.footer}>Bench prototype · not for clinical use</Text>
+        <Text style={st.footer}>Research prototype</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );

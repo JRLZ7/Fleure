@@ -1,3 +1,4 @@
+import {installSamples} from "./samples.js";
 import express from "express";
 import cors from "cors";
 import { DatabaseSync } from "node:sqlite";
@@ -140,6 +141,7 @@ export function createApp(path = ":memory:", password?: string) {
       !!db
         .prepare("SELECT 1 FROM assignments WHERE clinician=? AND patient=?")
         .get(user.id, patient));
+  installSamples(app,db,canRead);
   app.get("/api/patients", (_, res) => {
     const user = res.locals.user as User;
     if (user.role !== "clinician") {

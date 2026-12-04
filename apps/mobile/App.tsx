@@ -1,3 +1,4 @@
+import {ApiResponseError, readApiResponse} from "./src/apiResponse";
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Keyboard, RefreshControl, SafeAreaView, ScrollView, StatusBar, StyleSheet } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -5,6 +6,8 @@ import * as Crypto from "expo-crypto";
 import { createBleDriver } from "./src/ble";
 import { Driver, DeviceState, Telemetry, isActive, manualSettingsForTelemetry, supportsAutomation, acceptedSystolic, classifySystolic, bloodPressureMessage } from "./src/protocol";
 import { colors } from "./src/theme";
+import {shouldRecordPressure} from "./src/pressureRecording";
+import type {PressureSample} from "./src/pressureRecording";
 import { TabBar, TabKey } from "./src/ui";
 import { SignInScreen } from "./src/screens/SignInScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
@@ -28,6 +31,7 @@ type Session = {
   started: string;
   ended?: string;
   events: Event[];
+  samples?: PressureSample[];
 };
 type User = { id: string; name: string; role: string };
 const KEY = "fleure-pending-v1";
@@ -41,7 +45,7 @@ export default function App() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [status, setStatus] = useState(""),
-    [pending, setPending] = useState(0),
+    [, setQueueVersion] = useState(0),
     [history, setHistory] = useState<Session[]>([]),
     [logs, setLogs] = useState<string[]>([]),
     [ready, setReady] = useState(false);
@@ -53,6 +57,7 @@ export default function App() {
   const [bpAlert, setBpAlert] = useState("");
   const [systolic, setSystolic] = useState<number | null>(null);
   const lastTelemetry = useRef<Telemetry | null>(null);
+  const lastPressureRecord = useRef<{frame:number;run:number;phase:string;at:number}|null>(null);
   const commandGeneration = useRef(0);
   const driver = useRef<Driver | null>(null),
     queue = useRef<Session[]>([]),
@@ -79,12 +84,12 @@ export default function App() {
   }
   function persist() {
     const snapshot = JSON.stringify(queue.current);
-    setPending(queue.current.reduce((n, s) => n + s.events.length, 0));
+    setQueueVersion(version => version + 1);
     persisting.current = persisting.current.then(() =>
       AsyncStorage.setItem(KEY, snapshot),
     );
     persisting.current.catch(() =>
-      setError("Could not save pending events on this phone."),
+      setError("Could not save sessions on this phone."),
     );
     return persisting.current;
   }
@@ -102,6 +107,7 @@ export default function App() {
     }
   }
   function clearTelemetry() {
+    lastPressureRecord.current = null;
     lastTelemetry.current = null; setTherapy(null); setStarting(false); setStopping(false);
     ++commandGeneration.current;
   }
@@ -109,13 +115,20 @@ export default function App() {
     const previous = lastTelemetry.current;
     lastTelemetry.current = t;
     setTherapy(t);
+    const now=Date.now();
+    if(active.current && shouldRecordPressure(lastPressureRecord.current,t,now)) {
+      const recording=active.current.samples ?? (active.current.samples=[]);
+      recording.push({id:Crypto.randomUUID(),recorded:new Date(now).toISOString(),runId:t.runId,pressureMmHg:t.pressureMmHg!,targetMmHg:t.targetMmHg,phase:t.phase});
+      lastPressureRecord.current={frame:t.frameCounter,run:t.runId,phase:t.phase,at:now};
+      void persist();
+    }
     const estimate = acceptedSystolic(previous, t);
     if (estimate !== null) checkBloodPressure(estimate);
     if (!previous || (isActive(t) && previous.runId !== t.runId)) {
       setTargetMmHg(current => manualSettingsForTelemetry({ targetMmHg: current, durationSeconds: t.durationSeconds }, t).targetMmHg);
       setDurationSeconds(t.durationSeconds);
     }
-    // Upload phase changes, not five pressure samples every second. Pressure is live display only.
+    // Record phase changes separately from the rate-limited pressure points.
     if (!previous || previous.phase !== t.phase || previous.reason !== t.reason || previous.runId !== t.runId) {
       event(isActive(t) ? "on" : "off", "device", `${t.phase}:${t.reason};target=${t.targetMmHg};duration=${t.durationSeconds};run=${t.runId}`);
     }
@@ -183,7 +196,7 @@ export default function App() {
             });
             s.ended = now;
           }
-        setPending(queue.current.reduce((n, s) => n + s.events.length, 0));
+        setQueueVersion(version => version + 1);
         setReady(true);
       })
       .catch(() =>
@@ -231,11 +244,7 @@ export default function App() {
         setStatus("");
       }
     }
-    if (!r.ok) {
-      const b = await r.json();
-      throw new Error(b.error || `HTTP ${r.status}`);
-    }
-    return r.status === 204 ? null : r.json();
+    return readApiResponse(r);
   }
   async function action(fn: () => Promise<void>) {
     setBusy(true);
@@ -251,6 +260,7 @@ export default function App() {
   async function sync() {
     if (syncing.current || !user) return;
     syncing.current = true;
+    let pressureUploadUnavailable = false;
     try {
       for (const session of [...queue.current].filter(
         (s) => s.patient === user.id,
@@ -278,13 +288,32 @@ export default function App() {
             method: "PATCH",
             body: JSON.stringify({ ended: session.ended }),
           });
-          queue.current = queue.current.filter((s) => s !== session);
+        }
+        // Upload/end the original event session first. An older API lacking the
+        // sample route must not prevent those existing records from syncing.
+        while (session.samples?.length && !pressureUploadUnavailable) {
+          const batch = session.samples.slice(0, 100);
+          try {
+            await api(`/sessions/${session.id}/samples`, {method: "POST", body: JSON.stringify(batch)});
+          } catch (e) {
+            if (e instanceof ApiResponseError && e.status === 404) {
+              pressureUploadUnavailable = true;
+              break;
+            }
+            throw e;
+          }
+          session.samples.splice(0, batch.length);
+          await persist();
+        }
+        if (session.ended && !session.samples?.length) {
+          queue.current = queue.current.filter(s => s !== session);
           await persist();
         }
       }
       setHistory(await api("/sessions"));
       setHistoryLoaded(true);
       setLastSynced(new Date());
+      if (pressureUploadUnavailable) throw new Error("Sessions uploaded. Pressure graphs are waiting for a server update; readings are saved on this phone. Retry Sync after the API is updated.");
     } finally {
       syncing.current = false;
     }
@@ -360,6 +389,7 @@ export default function App() {
   const canStart = connected && ready && !busy && !starting && !stopping && !!therapy && therapy.pressureMmHg !== null && therapy.pressureMmHg < 300;
   const reasonText = connected && therapy && reasonLabels[therapy.reason] ? reasonLabels[therapy.reason] : null;
   const name = user?.name || "there";
+  const pendingSessions = user ? queue.current.filter(s => s.patient === user.id).length : 0;
 
   async function signIn() {
     await action(async () => {
@@ -438,7 +468,7 @@ export default function App() {
     page = openSession ? (
       <SessionDetailScreen session={openSession} load={(id) => api(`/sessions/${id}/events`)} onBack={() => setOpenSession(null)} />
     ) : (
-      <HistoryScreen sessions={history} loaded={historyLoaded} pending={pending} syncing={syncState} syncError={syncError} lastSynced={lastSynced} onSync={() => void syncNow()} onOpen={setOpenSession} />
+      <HistoryScreen sessions={history} loaded={historyLoaded} pending={pendingSessions} syncing={syncState} syncError={syncError} lastSynced={lastSynced} onSync={() => void syncNow()} onOpen={setOpenSession} />
     );
   } else {
     page = (
@@ -460,7 +490,7 @@ export default function App() {
       <TabBar
         active={tab}
         onChange={(t) => { if (t === tab) { setHomePage("main"); setOpenSession(null); } setTab(t); }}
-        badges={{ history: pending, home: bpAlert ? 1 : 0 }}
+        badges={{ history: pendingSessions, home: bpAlert ? 1 : 0 }}
       />
       <PreSessionSheet
         visible={!!preSession}

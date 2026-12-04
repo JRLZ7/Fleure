@@ -25,22 +25,21 @@ export function HistoryScreen({ sessions, loaded, pending, syncing, syncError, l
 
   return (
     <View style={st.stack}>
-      <ScreenTitle title="History" subtitle="Your device sessions, uploaded for your care team." />
+      <ScreenTitle title="History" />
 
       <Card style={st.syncCard}>
         <View style={st.syncRow}>
           <View style={st.grow}>
-            <Text style={st.syncTitle}>{pending > 0 ? `${pending} event${pending === 1 ? "" : "s"} waiting to upload` : "Everything is uploaded"}</Text>
-            <Text style={st.syncDetail}>{syncing ? "Syncing…" : lastSynced ? `Last synced ${lastSynced.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : "Not synced yet this visit"}</Text>
+            <Text style={st.syncTitle}>{pending > 0 ? `${pending} session${pending === 1 ? "" : "s"} pending` : "No pending uploads"}</Text>
+            <Text style={st.syncDetail}>{syncing ? "Syncing…" : lastSynced ? `Last synced ${lastSynced.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : "Not synced"}</Text>
           </View>
-          <Pill label={pending > 0 ? "Pending" : "Up to date"} tone={pending > 0 ? "warning" : "success"} />
         </View>
-        <Button title={syncing ? "Syncing" : "Sync now"} icon="cloud-upload-outline" variant="secondary" loading={syncing} onPress={onSync} />
+        <Button title={syncing ? "Syncing" : "Sync"} icon="cloud-upload-outline" variant="secondary" loading={syncing} onPress={onSync} />
       </Card>
       {!!syncError && <Banner tone="danger" icon="cloud-offline-outline" text={syncError} />}
 
       {!loaded && !syncing ? null : sessions.length === 0 ? (
-        <EmptyState icon="calendar-outline" title="No sessions yet" text="Connect your device from Home. Each connection shows up here once it's uploaded." />
+        <EmptyState icon="calendar-outline" title="No sessions yet" text="Sync to load your sessions." />
       ) : groups.map(g => (
         <View key={g.day} style={st.group}>
           <SectionLabel>{g.day}</SectionLabel>
@@ -51,7 +50,7 @@ export function HistoryScreen({ sessions, loaded, pending, syncing, syncError, l
                 icon={s.ended ? "checkmark-done" : "ellipsis-horizontal"}
                 tone={s.ended ? "info" : "warning"}
                 title={new Date(s.started).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-                detail={`${formatDuration(s.started, s.ended)} · ${s.device === "connecting" ? "No device" : s.device}`}
+                detail={`${formatDuration(s.started, s.ended)}`}
                 right={!s.ended ? <Pill label="Open" tone="warning" /> : undefined}
                 onPress={() => onOpen(s)}
                 last={i === g.items.length - 1}

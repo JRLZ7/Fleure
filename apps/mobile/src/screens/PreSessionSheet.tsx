@@ -6,10 +6,10 @@ import { colors, radius } from "../theme";
 import { formatTime, SYSTOLIC_HIGH_MMHG, SYSTOLIC_LOW_MMHG } from "../protocol";
 
 const CHECKS = [
-  "I've been sitting quietly for at least 5 minutes.",
-  "The cuff is on my upper arm, snug but not tight, with my arm supported.",
-  "I feel well: no chest pain, dizziness, shortness of breath or numbness.",
-  "I'll keep still and keep this app open until the session ends.",
+  "Seated quietly for 5 minutes.",
+  "Cuff fitted; arm supported.",
+  "No chest pain, dizziness, shortness of breath, or numbness.",
+  "I'll stay still and keep the app open.",
 ];
 
 export function PreSessionSheet({ visible, automated, targetMmHg, durationSeconds, canStart, onCancel, onConfirm }: {
@@ -31,7 +31,6 @@ export function PreSessionSheet({ visible, automated, targetMmHg, durationSecond
         <ScrollView contentContainerStyle={st.page}>
           <View style={st.grabber} />
           <Text accessibilityRole="header" style={st.title}>Before you start</Text>
-          <Text style={st.sub}>A quick check helps your session go safely.</Text>
 
           <Card style={st.plan}>
             <Ionicons name={automated ? "pulse" : "options-outline"} size={24} color={colors.brand} />
@@ -61,10 +60,10 @@ export function PreSessionSheet({ visible, automated, targetMmHg, durationSecond
             ))}
           </View>
 
-          <Text style={st.note}>Stop right away and seek care if you feel pain, numbness, or unwell. You can stop with the app or the green button on the device.</Text>
+          <Text style={st.note}>Stop and seek care if you feel pain, numbness, or unwell.</Text>
           {!canStart && <Text style={st.warn}>Your device isn't ready. Check that it's connected and reporting pressure.</Text>}
           <Button title="Start session" icon="play" disabled={!allChecked || !canStart} onPress={onConfirm} />
-          <Button title="Not now" variant="ghost" onPress={onCancel} />
+          <Button title="Cancel" variant="ghost" onPress={onCancel} />
         </ScrollView>
       </SafeAreaView>
     </Modal>

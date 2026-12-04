@@ -14,8 +14,7 @@ export function TherapyPlanScreen({ targetMmHg, durationSeconds, locked, onTarge
 }) {
   return (
     <View style={st.stack}>
-      <BackHeader title="Therapy plan" onBack={onBack} />
-      <Text style={st.intro}>Choose the cuff pressure and how long to hold it. Follow the plan your clinician gave you.</Text>
+      <BackHeader title="Settings" onBack={onBack} />
       {locked && <Banner tone="info" icon="lock-closed" text="The plan is locked while a session is running." />}
 
       <SectionLabel>Target pressure</SectionLabel>
@@ -29,7 +28,6 @@ export function TherapyPlanScreen({ targetMmHg, durationSeconds, locked, onTarge
             <Option key={v} label={String(v)} a11y={`${v} millimeters of mercury`} selected={v === targetMmHg} disabled={locked} onPress={() => onTarget(v)} />
           ))}
         </View>
-        <Text style={st.caption}>The countdown starts once pressure first reaches ±5 mmHg of the target, and keeps going if pressure drifts afterwards.</Text>
       </Card>
 
       <SectionLabel>Duration</SectionLabel>
@@ -43,10 +41,8 @@ export function TherapyPlanScreen({ targetMmHg, durationSeconds, locked, onTarge
             <Option key={v} label={formatTime(v)} a11y={`Duration ${formatTime(v)}`} selected={v === durationSeconds} disabled={locked} onPress={() => onDuration(v)} />
           ))}
         </View>
-        <Text style={st.caption}>Automated RIPC uses this duration too.</Text>
       </Card>
 
-      <Banner tone="neutral" icon="shield-checkmark-outline" text="Safety limits stay on whatever you pick: the device vents at 300 mmHg or on a sensor fault." />
       <Button title="Done" onPress={onBack} />
     </View>
   );

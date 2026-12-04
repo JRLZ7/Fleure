@@ -36,7 +36,7 @@ export function SessionDetailScreen({ session, load, onBack }: {
 
       <View style={st.stats}>
         <Stat value={events ? String(completed) : "–"} label="Completed" />
-        <Stat value={events ? String(warnings) : "–"} label="Safety stops" />
+        <Stat value={events ? String(warnings) : "–"} label="Warnings" />
         <Stat value={session.ended ? "Closed" : "Open"} label="Status" />
       </View>
 
@@ -64,7 +64,6 @@ export function SessionDetailScreen({ session, load, onBack }: {
             })}
           </Card>
         )}
-      <Text style={st.muted}>Device: {session.device}</Text>
     </View>
   );
 }

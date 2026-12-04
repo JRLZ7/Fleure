@@ -12,6 +12,8 @@ import {
 } from "./records";
 import type { Patient, Connection, RecordedEvent } from "./records";
 import "./style.css";
+import {PressurePlot} from "./PressurePlot";
+import type {PressurePoint} from "./pressure";
 type Login = { token: string; user: { name: string; role: string } };
 function stamp(value: string | null) {
   return value
@@ -44,6 +46,9 @@ function App() {
     [error, setError] = useState(""),
     [received, setReceived] = useState(""),
     [revision, setRevision] = useState(0);
+  const [points,setPoints]=useState<PressurePoint[]>([]);
+  const [sampleError,setSampleError]=useState("");
+  const [rawVisible,setRawVisible]=useState(false);
   const epoch = useRef(0);
   const effectiveBase = (() => {
     try {
@@ -64,6 +69,7 @@ function App() {
     setConnections([]);
     setSessionId("");
     setEvents(null);
+    setPoints([]);setSampleError("");setRawVisible(false);
     setPassword("");
     setDate("");
     setKind("");
@@ -87,6 +93,7 @@ function App() {
     setConnections([]);
     setSessionId("");
     setEvents(null);
+    setPoints([]);setSampleError("");setRawVisible(false);
     setLoadingEvents(false);
     void api<Connection[]>(
       `/sessions?patient=${encodeURIComponent(patientId)}`,
@@ -115,6 +122,7 @@ function App() {
     const controller = new AbortController(),
       current = epoch.current;
     setEvents(null);
+    setPoints([]);setSampleError("");setRawVisible(false);
     setError("");
     setLoadingEvents(true);
     void api<RecordedEvent[]>(
@@ -133,6 +141,7 @@ function App() {
         if (!controller.signal.aborted && current === epoch.current)
           setLoadingEvents(false);
       });
+    void api<PressurePoint[]>(`/sessions/${encodeURIComponent(sessionId)}/samples`,{signal:controller.signal}).then(rows=>{if(!controller.signal.aborted&&current===epoch.current)setPoints(rows);}).catch(e=>{if(!controller.signal.aborted&&current===epoch.current){if(e instanceof ApiError&&e.status===401)handleError(e);else setSampleError(e instanceof ApiError&&e.status===404?"Pressure recording requires the updated API.":"Pressure readings could not be loaded.");}});
     return () => controller.abort();
   }, [auth, sessionId, revision, api]);
   async function login(e: React.FormEvent) {
@@ -220,9 +229,7 @@ function App() {
           <span>f</span>fleure <small>CLINICIAN</small>
         </a>
         <div className="account">
-          <span className="endpoint" title={base}>
-            {new URL(effectiveBase).hostname}
-          </span>
+
           {auth && (
             <>
               <span>{auth.name}</span>
@@ -239,22 +246,6 @@ function App() {
       </header>
       {!auth ? (
         <main className="login-page">
-          <section>
-            <span className="eyebrow">PATIENT SESSION RECORDS</span>
-            <h1>
-              Review what the device
-              <br />
-              actually reported.
-            </h1>
-            <p>
-              Assigned patients, uploaded treatment events, and recorded
-              settings—in one place.
-            </p>
-            <div className="data-note">
-              Uses the same API as the patient app. Records appear after the
-              patient uploads them from History.
-            </div>
-          </section>
           <form className="card login-form" onSubmit={(e) => void login(e)}>
             <h2>Clinician sign in</h2>
             <label>
@@ -291,10 +282,7 @@ function App() {
                   }}
                 />
               </label>
-              <p className="muted">
-                The default is the hosted API used by the phone. Use
-                http://localhost:3001 only for a local database.
-              </p>
+
             </details>
             {error && (
               <p className="error" role="alert">
@@ -303,13 +291,10 @@ function App() {
             )}
             <button className="primary" disabled={busy}>
               {busy
-                ? "Connecting · the server may take a minute to wake"
+                ? "Signing in…"
                 : "Sign in"}
             </button>
-            <p className="muted">
-              Research prototype · uploaded observations, not a live treatment
-              monitor.
-            </p>
+
           </form>
         </main>
       ) : (
@@ -356,11 +341,12 @@ function App() {
                     .includes(search.toLowerCase()),
                 ) && <p className="muted">No matches.</p>}
             </div>
+            <small className="prototype-note">Research prototype · not clinically validated</small>
           </aside>
           <main className="records">
             <div className="page-heading">
               <div>
-                <span className="eyebrow">UPLOADED PATIENT DATA</span>
+
                 <h1>{patient?.name || "Patient records"}</h1>
                 <p>
                   {patient?.email ||
@@ -382,11 +368,6 @@ function App() {
                 </span>
               </div>
             </div>
-            <p className="scope-note">
-              Each record is a Bluetooth connection and may contain several
-              treatment runs. An ended connection does not confirm a completed
-              treatment.
-            </p>
             {error && (
               <div className="error-banner" role="alert">
                 {error}
@@ -398,7 +379,7 @@ function App() {
                   <h2>Connections</h2>
                   <span>{connections.length}</span>
                 </div>
-                <div className="filters">
+                <details className="filters-toggle"><summary>Filter</summary><div className="filters">
                   <label>
                     Date · UTC
                     <input
@@ -429,7 +410,7 @@ function App() {
                       Clear filters
                     </button>
                   )}
-                </div>
+                </div></details>
                 <div className="connection-list">
                   {loadingList ? (
                     <p role="status" className="empty">
@@ -472,7 +453,7 @@ function App() {
                     <p className="empty">
                       {connections.length
                         ? "No connections match the filters."
-                        : "No uploaded connections. Ask the patient to Sync now in the phone app."}
+                        : "No uploads yet. Sync from the phone app."}
                     </p>
                   )}
                 </div>
@@ -482,15 +463,14 @@ function App() {
                   <div className="empty">
                     <h2>Select a connection</h2>
                     <p>
-                      Choose a record to view its treatment runs and uploaded
-                      events.
+                      Choose a record to view treatment data.
                     </p>
                   </div>
                 ) : (
                   <>
                     <div className="detail-heading">
                       <div>
-                        <span className="eyebrow">CONNECTION RECORD</span>
+
                         <h2>{stamp(session.started)}</h2>
                       </div>
                       <button
@@ -501,7 +481,7 @@ function App() {
                         Export events CSV
                       </button>
                     </div>
-                    <dl className="connection-meta">
+                    <details className="connection-details"><summary>Connection details</summary><dl className="connection-meta">
                       <div>
                         <dt>Device</dt>
                         <dd>{session.device}</dd>
@@ -518,7 +498,7 @@ function App() {
                         <dt>Latest event received</dt>
                         <dd>{stamp(session.lastReceived)}</dd>
                       </div>
-                    </dl>
+                    </dl></details>
                     {session.mode === "simulator" && (
                       <p className="warning-note">
                         Legacy simulator record. These events do not describe
@@ -535,9 +515,10 @@ function App() {
                       </div>
                     ) : (
                       <>
-                        <div className="section-title">
+                        {sampleError?<p className="quiet-empty">{sampleError}</p>:<PressurePlot key={sessionId} points={points}/>}
+<div className="section-title">
                           <h3>Treatment runs</h3>
-                          <span>{runs.length} with recorded run IDs</span>
+                          <span>{runs.length}</span>
                         </div>
                         {runs.length ? (
                           <div className="table-scroll">
@@ -545,10 +526,10 @@ function App() {
                               <thead>
                                 <tr>
                                   <th>Run</th>
-                                  <th>Reported outcome</th>
+                                  <th>Outcome</th>
                                   <th>Target</th>
-                                  <th>Configured hold</th>
-                                  <th>Reported hold start</th>
+                                  <th>Hold duration</th>
+                                  <th>Hold started</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -598,11 +579,11 @@ function App() {
                           </div>
                         ) : (
                           <p className="empty compact">
-                            No run IDs were uploaded. Review the original events
-                            below.
+                            No treatment runs recorded.
                           </p>
                         )}
-                        <div className="section-title event-heading">
+                        <button className="event-toggle" onClick={()=>setRawVisible(v=>!v)} aria-expanded={rawVisible}>{rawVisible?"Hide events":"View events"} · {events.length}</button>
+                    {rawVisible&&<><div className="section-title event-heading">
                           <h3>Event data</h3>
                           <span>{events.length} uploaded events</span>
                         </div>
@@ -693,13 +674,8 @@ function App() {
                             yet.
                           </p>
                         )}
-                        <p className="data-note compact">
-                          The current app does not upload continuous pressure
-                          readings. Target pressure is a setting, not a measured
-                          pressure trace. Run state is not a pump-output
-                          measurement.
-                        </p>
-                        <details className="record-id">
+                        </>}
+                    <details className="record-id">
                           <summary>Connection identifier</summary>
                           <code>{session.id}</code>
                         </details>
@@ -709,10 +685,7 @@ function App() {
                 )}
               </section>
             </div>
-            <footer>
-              Times use your browser’s timezone unless marked UTC. Patient-phone
-              reported data · Research prototype.
-            </footer>
+
           </main>
         </div>
       )}
