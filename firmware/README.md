@@ -39,6 +39,39 @@ An active therapy run is not equivalent to a continuously energized pump.
 
 The configured sensor is **MPRLS0300YG00001BB**, at I²C address **0x18**, measuring **0–300 mmHg gauge** with **transfer function B**. Its B calibration is used directly; do not substitute generic transfer-A/25 PSI library defaults or subtract atmospheric pressure.
 
+### Assembly pressure calibration
+
+`PressureCalibration.h` applies the user's latest independent-gauge bench
+measurements **after** the manufacturer raw-count conversion and **before**
+regulation, systolic estimation, safety checks and BLE reporting:
+
+| Nominal sensor reading (mmHg) | Reference gauge (mmHg) |
+| --- | --- |
+| 0 | 0 |
+| 50 | 75 |
+| 75 | 100 |
+| 100 | 135 |
+| 125 | 185 |
+
+Values between these points use piecewise linear interpolation. This is not
+an exponential fit or a universal sensor correction. Negative zero readings
+retain the existing zero clamp. Readings above nominal 125 mmHg are not
+extrapolated: they trigger the existing sensor fault, stopping the pump and
+opening the vent. The nominal 300 mmHg software cutoff is unchanged, but this
+assembly's calibration-range fault can occur much earlier.
+
+**Targets above 185 mmHg cannot be reached with this calibration.** The app's
+existing preset list is unchanged; do not select higher targets. Automatic
+estimation may also fault if it exceeds the measured range. This does not
+establish that automatic systolic estimates are accurate. Validate the full
+assembly off-body, including repeat readings during inflation/deflation and
+overshoot, before any human use. These pairs supersede the earlier inconsistent
+measurements in the conversation and are specific to this assembly. Old uploaded
+sessions are not rewritten.
+
+Re-upload `FleureBLE.ino` with `PressureCalibration.h` beside it to apply this
+change; restarting the API or reloading the phone does not flash the ESP32.
+
 The sketch requests a conversion about every 20 ms, waits at least 5 ms before checking it, and faults if conversion remains busy for 25 ms. I²C transactions have a 20 ms timeout. Communication failures, invalid status, sensor integrity/math errors and stale pressure readings trigger shutdown. The controller treats readings older than 250 ms as stale. Negative gauge-zero readings are clamped to zero; no automatic zero calibration under pressure is performed.
 
 The cutoff uses the unsmoothed measurement at **300 mmHg or above**. This equals the sensor's specified measurement endpoint, not an independently guaranteed physical maximum.

@@ -9,6 +9,7 @@
 #include <BLE2902.h>
 #include "TherapyController.h"
 #include "SystolicEstimator.h"
+#include "PressureCalibration.h"
 using namespace fleure;
 static_assert(SystolicEstimator::RecordingDurationMs >= Controller::InflationTimeoutMs,
               "Estimator buffer must cover the controller pressure-build timeout");
@@ -214,7 +215,8 @@ void pollPressure(uint32_t now)
   waiting = false;
   // MPRLS0300YG00001BB: 0..300 mmHg GAUGE, transfer B = 2.5%..22.5% of 2^24.
   // Do not use the common 25 PSI/transfer-A library defaults or subtract atmospheric pressure.
-  const float pressure = (float(raw) - 419430.4f) * 300.0f / 3355443.2f;
+  const float sensorPressure = (float(raw) - 419430.4f) * 300.0f / 3355443.2f;
+  const float pressure = calibratedPressureMmHg(sensorPressure);
 
   if (raw == 0 || raw == 0xFFFFFF)
   {
@@ -223,6 +225,9 @@ void pollPressure(uint32_t now)
     return;
   }
 
+  // Apply assembly calibration before control, estimation and BLE reporting.
+  // Outside its measured range, NaN triggers the existing sensor fault: pump
+  // OFF and vent OPEN. Never clamp high pressure to the last calibrated value.
   // First validate the measured pressure against the safety cutoff.
   const uint32_t sampleTime = millis();
   therapy.sample(pressure, sampleTime);
